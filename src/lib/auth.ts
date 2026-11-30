@@ -8,6 +8,12 @@ const client = new MongoClient(process.env.DB_URI as string);
 const db = client.db("pizza-area");
 
 export const auth = betterAuth({
+  baseURL: process.env.BETTER_AUTH_URL,
+  trustedOrigins: [
+    "http://localhost:3000",
+    ...(process.env.BETTER_AUTH_URL ? [process.env.BETTER_AUTH_URL] : []),
+    ...(process.env.VERCEL_URL ? [`https://${process.env.VERCEL_URL}`] : []),
+  ],
   database: mongodbAdapter(db, {
     client,
   }),

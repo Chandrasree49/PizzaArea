@@ -116,10 +116,18 @@ function LoginContent() {
     try {
       sessionStorage.removeItem("google_intended_role");
     } catch {}
-    await authClient.signIn.social({
+    const { error } = await authClient.signIn.social({
       provider: "google",
       callbackURL: "/dashboard",
     });
+    if (error) {
+      Swal.fire({
+        icon: "error",
+        title: "Google Sign In Failed",
+        text: error.message || "Could not start Google authentication.",
+        confirmButtonColor: "#16A34A",
+      });
+    }
   };
 
   
