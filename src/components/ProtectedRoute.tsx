@@ -12,7 +12,7 @@ interface ProtectedRouteProps {
 }
 
 export default function ProtectedRoute({ children, allowedRoles }: ProtectedRouteProps) {
-  const { user, isLoading } = useAuth();
+  const { user, isLoading, logout } = useAuth();
   const router = useRouter();
   const pathname = usePathname();
 
@@ -21,6 +21,7 @@ export default function ProtectedRoute({ children, allowedRoles }: ProtectedRout
       if (!user) {
         router.replace(`/signin?redirect=${encodeURIComponent(pathname)}`);
       } else if (user.isBlocked) {
+        logout();
         router.replace('/signin');
       } else if (allowedRoles && allowedRoles.length > 0) {
         const userRole = user.role || 'customer';
@@ -31,7 +32,7 @@ export default function ProtectedRoute({ children, allowedRoles }: ProtectedRout
         }
       }
     }
-  }, [user, isLoading, allowedRoles, router, pathname]);
+  }, [user, isLoading, allowedRoles, router, pathname, logout]);
 
   if (isLoading) {
     return (

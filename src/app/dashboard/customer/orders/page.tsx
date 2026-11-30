@@ -102,10 +102,21 @@ export default function CustomerOrdersPage() {
                         <span>•</span>
                         <span className="font-bold text-gray-900">${order.price.toFixed(2)}</span>
                       </div>
-                      <p className="text-[11px] text-gray-400 mt-1 flex items-center gap-1">
-                        <Calendar className="w-3 h-3 text-emerald-600" />
-                        Delivery: <strong className="text-gray-700">{order.deliveryDate}</strong>
-                      </p>
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-gray-400 mt-1">
+                        <span className="flex items-center gap-1">
+                          <Calendar className="w-3 h-3 text-emerald-600" />
+                          Delivery: <strong className="text-gray-700">{order.deliveryDate}</strong>
+                        </span>
+                        <span className="flex items-center gap-1">
+                          <MapPin className="w-3 h-3 text-emerald-600" />
+                          <span className="text-gray-600 truncate max-w-[200px]">{order.deliveryAddress}</span>
+                        </span>
+                        {order.createdAt && (
+                          <span>
+                            Requested: {new Date(order.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
+                          </span>
+                        )}
+                      </div>
                     </div>
                   </div>
 

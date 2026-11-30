@@ -55,7 +55,7 @@ export default function Navbar() {
     <header className="sticky top-0 z-50 bg-[#F7FBF8]/95 backdrop-blur-md border-b border-emerald-100 shadow-xs">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between h-20">
-          {/* Logo */}
+  
           <Link href="/" className="flex items-center gap-2.5 group">
             <div className="w-11 h-11 rounded-2xl bg-gradient-to-tr from-[#15803D] to-[#22C55E] flex items-center justify-center text-white shadow-md shadow-emerald-600/20 group-hover:scale-105 transition-transform duration-200">
               <Pizza className="w-6 h-6 animate-pulse" />
@@ -71,7 +71,7 @@ export default function Navbar() {
             </div>
           </Link>
 
-          {/* Desktop Nav Links */}
+
           <nav className="hidden md:flex items-center gap-8">
             {navLinks.map((link) => {
               const isActive = pathname === link.href;
@@ -91,7 +91,7 @@ export default function Navbar() {
             })}
           </nav>
 
-          {/* Desktop Right Side (Auth / Profile) */}
+    
           <div className="hidden md:flex items-center gap-4">
             {!user ? (
               <div className="flex items-center gap-3">
@@ -110,7 +110,7 @@ export default function Navbar() {
               </div>
             ) : (
               <div className="relative">
-                {/* User Avatar Button */}
+        
                 <button
                   onClick={() => setDropdownOpen(!dropdownOpen)}
                   className="flex items-center gap-3 p-1.5 rounded-full hover:bg-emerald-50 border border-emerald-200/70 transition-all focus:outline-hidden cursor-pointer"
@@ -133,7 +133,7 @@ export default function Navbar() {
                   </div>
                 </button>
 
-                {/* Profile Dropdown Menu */}
+      
                 {dropdownOpen && (
                   <>
                     <div
@@ -163,7 +163,7 @@ export default function Navbar() {
   </div>
 </div>
 
-                      {/* Navigation Actions */}
+                
                       <div className="py-1.5">
                         <Link
                           href={getDashboardLink()}

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import ProtectedRoute from '../../components/ProtectedRoute';
 import { useAuth } from '../../context/AuthContext';
 import { usePizza } from '../../context/PizzaContext';
@@ -17,6 +17,14 @@ export default function ProfileSettingsPage() {
   const [imageFile, setImageFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState(user?.image || '');
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (user) {
+      setName(user.name || '');
+      setBusinessName(user.businessName || '');
+      setPreviewUrl(user.image || '');
+    }
+  }, [user]);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
@@ -44,8 +52,15 @@ export default function ProfileSettingsPage() {
     if (imageFile) {
       try {
         finalImage = await uploadToImgBB(imageFile);
-      } catch (err) {
-        console.error('Image upload failed:', err);
+      } catch (err: unknown) {
+        setIsSubmitting(false);
+        Swal.fire({
+          icon: 'error',
+          title: 'Image Upload Failed',
+          text: err instanceof Error ? err.message : 'Could not upload profile image.',
+          confirmButtonColor: '#16A34A',
+        });
+        return;
       }
     }
 

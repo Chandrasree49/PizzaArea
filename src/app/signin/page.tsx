@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, Suspense } from "react";
+import React, { useState, useEffect, Suspense } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { authClient } from "@/lib/auth-client";
@@ -15,6 +15,18 @@ function LoginContent() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [savedCreds, setSavedCreds] = useState<
+    Record<string, { email: string; password: string }>
+  >({});
+
+  useEffect(() => {
+    try {
+      const stored = JSON.parse(
+        localStorage.getItem("pizzaarea_quick_creds") || "{}"
+      );
+      setSavedCreds(stored);
+    } catch {}
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -37,38 +49,95 @@ function LoginContent() {
       return;
     }
 
-    Swal.fire({
+    if ((data?.user as Record<string, unknown>)?.isBlocked) {
+      await authClient.signOut();
+      Swal.fire({
+        icon: "error",
+        title: "Account Suspended",
+        text: "Your account has been blocked by an administrator.",
+        confirmButtonColor: "#16A34A",
+      });
+      return;
+    }
+
+    const signedInUser = data?.user as Record<string, unknown> | undefined;
+    const role = String(signedInUser?.role || "customer");
+    try {
+      const stored = JSON.parse(
+        localStorage.getItem("pizzaarea_quick_creds") || "{}"
+      );
+      stored[role] = { email, password };
+      localStorage.setItem("pizzaarea_quick_creds", JSON.stringify(stored));
+      if (data?.token) {
+        localStorage.setItem("pizzaarea_token", data.token);
+      }
+      if (signedInUser) {
+        localStorage.setItem(
+          "pizzaarea_user",
+          JSON.stringify({
+            id: String(signedInUser.id || signedInUser._id || ""),
+            name: String(signedInUser.name || "User"),
+            email: String(signedInUser.email || email),
+            role,
+            businessName: String(signedInUser.businessName || ""),
+            subscriptionPlan: String(signedInUser.subscriptionPlan || "free"),
+            isBlocked: Boolean(signedInUser.isBlocked),
+            image: String(signedInUser.image || ""),
+          })
+        );
+      }
+    } catch {}
+
+    await Swal.fire({
       icon: "success",
       title: "Welcome Back!",
-      timer: 1500,
+      timer: 1000,
       showConfirmButton: false,
     });
 
-  
-    const role = (data?.user as any)?.role || "customer";
-    if (redirectUrl) {
-      router.push(redirectUrl);
-    } else if (role === "admin") {
-      router.push("/dashboard/admin");
-    } else if (role === "vendor") {
-      router.push("/dashboard/vendor");
-    } else {
-      router.push("/dashboard/customer");
-    }
-    router.refresh();
+    const roleDashboard =
+      role === "admin"
+        ? "/dashboard/admin"
+        : role === "vendor"
+        ? "/dashboard/vendor"
+        : "/dashboard/customer";
+
+    const isSafeRedirect =
+      redirectUrl &&
+      redirectUrl.startsWith("/") &&
+      !redirectUrl.startsWith("/signin") &&
+      !redirectUrl.startsWith("/signup") &&
+      !redirectUrl.startsWith("/dashboard");
+
+    window.location.href = isSafeRedirect ? redirectUrl : roleDashboard;
   };
 
   const handleGoogleLogin = async () => {
+    try {
+      sessionStorage.removeItem("google_intended_role");
+    } catch {}
     await authClient.signIn.social({
-      provider: "google", 
-      callbackURL: redirectUrl || "/",
+      provider: "google",
+      callbackURL: "/dashboard",
     });
   };
 
   
-  const handleQuickFill = (demoEmail: string, demoPass: string) => {
-    setEmail(demoEmail);
-    setPassword(demoPass);
+  const handleRoleQuickFill = (targetRole: "admin" | "vendor" | "customer") => {
+    const cred = savedCreds[targetRole];
+    if (cred?.email) {
+      setEmail(cred.email);
+      setPassword(cred.password || "");
+    } else {
+      setEmail("");
+      setPassword("");
+      Swal.fire({
+        icon: "info",
+        title: `No Saved ${targetRole.charAt(0).toUpperCase() + targetRole.slice(1)} Account`,
+        text: `Sign in or sign up with a ${targetRole} account once to save it for quick login.`,
+        confirmButtonColor: "#16A34A",
+      });
+    }
   };
 
   return (
@@ -92,36 +161,29 @@ function LoginContent() {
         <div className="mb-6 p-3 bg-emerald-50/80 border border-emerald-200/80 rounded-2xl">
           <p className="text-[11px] font-bold text-emerald-900 mb-1.5 flex items-center gap-1">
             <ShieldCheck className="w-3.5 h-3.5 text-emerald-700" />
-            Recruiter Quick-Login Credentials:
+            Quick-Login by Role:
           </p>
           <div className="flex flex-wrap gap-1.5">
             <button
               type="button"
-              onClick={() => handleQuickFill("admin@pizzaarea.com", "Admin123!")}
-              className="px-2 py-1 bg-white hover:bg-emerald-100 border border-emerald-200 rounded-lg text-[10px] font-bold text-gray-800 transition-colors"
+              onClick={() => handleRoleQuickFill("admin")}
+              className="px-2.5 py-1 bg-white hover:bg-emerald-100 border border-emerald-200 rounded-lg text-[10px] font-bold text-gray-800 transition-colors cursor-pointer"
             >
-              👑 Admin
+              👑 Admin {savedCreds.admin?.email ? `(${savedCreds.admin.email})` : ""}
             </button>
             <button
               type="button"
-              onClick={() => handleQuickFill("luigi@pizzaarea.com", "Vendor123!")}
-              className="px-2 py-1 bg-white hover:bg-emerald-100 border border-emerald-200 rounded-lg text-[10px] font-bold text-gray-800 transition-colors"
+              onClick={() => handleRoleQuickFill("vendor")}
+              className="px-2.5 py-1 bg-white hover:bg-emerald-100 border border-emerald-200 rounded-lg text-[10px] font-bold text-gray-800 transition-colors cursor-pointer"
             >
-              🍕 Premium Vendor
+              🍕 Vendor {savedCreds.vendor?.email ? `(${savedCreds.vendor.email})` : ""}
             </button>
             <button
               type="button"
-              onClick={() => handleQuickFill("mario@pizzaarea.com", "Vendor123!")}
-              className="px-2 py-1 bg-white hover:bg-emerald-100 border border-emerald-200 rounded-lg text-[10px] font-bold text-gray-800 transition-colors"
+              onClick={() => handleRoleQuickFill("customer")}
+              className="px-2.5 py-1 bg-white hover:bg-emerald-100 border border-emerald-200 rounded-lg text-[10px] font-bold text-gray-800 transition-colors cursor-pointer"
             >
-              🍕 Free Vendor
-            </button>
-            <button
-              type="button"
-              onClick={() => handleQuickFill("john@example.com", "Customer123!")}
-              className="px-2 py-1 bg-white hover:bg-emerald-100 border border-emerald-200 rounded-lg text-[10px] font-bold text-gray-800 transition-colors"
-            >
-              👤 Customer
+              👤 Customer {savedCreds.customer?.email ? `(${savedCreds.customer.email})` : ""}
             </button>
           </div>
         </div>

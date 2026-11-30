@@ -1,8 +1,7 @@
 'use client';
 
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { User, Role } from '../types';
-import { INITIAL_USERS } from '../data/initialData';
 import { authClient } from '@/lib/auth-client';
 
 interface AuthContextType {
@@ -12,7 +11,7 @@ interface AuthContextType {
   login: (email: string, password: string) => Promise<{ success: boolean; message: string; role?: Role }>;
   register: (data: { name: string; email: string; password: string; role: Role; businessName?: string; image?: string }) => Promise<{ success: boolean; message: string; role?: Role }>;
   loginWithGoogle: (role?: Role) => Promise<{ success: boolean; message: string; role?: Role }>;
-  logout: () => void;
+  logout: () => Promise<void>;
   updateProfile: (data: { name: string; image?: string; businessName?: string }) => Promise<{ success: boolean; message: string }>;
   refreshUser: () => Promise<void>;
   isAdmin: boolean;
@@ -31,31 +30,50 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const [token, setToken] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
 
+  const clearAuthStorage = useCallback(() => {
+    setUser(null);
+    setToken(null);
+    try {
+      localStorage.removeItem('pizzaarea_token');
+      localStorage.removeItem('pizzaarea_user');
+      localStorage.removeItem('pizzahub_token');
+      localStorage.removeItem('pizzahub_user');
+    } catch {}
+  }, []);
+
   useEffect(() => {
     if (session?.user) {
-      const bUser = session.user as any;
-      const bSession = (session as any)?.session;
+      const bUser = session.user as Record<string, unknown>;
+      const bSession = (session as Record<string, unknown>)?.session as Record<string, unknown> | undefined;
+
+      if (bUser.isBlocked) {
+        authClient.signOut().catch(() => {});
+        clearAuthStorage();
+        setIsLoading(false);
+        return;
+      }
+
       const syncedUser: User = {
-        id: bUser.id || bUser._id || 'vendor_id',
-        name: bUser.name || 'User',
-        email: bUser.email || '',
+        id: String(bUser.id || bUser._id || ''),
+        name: String(bUser.name || 'User'),
+        email: String(bUser.email || ''),
         role: (bUser.role as Role) || 'customer',
-        businessName: bUser.businessName || '',
-        subscriptionPlan: bUser.subscriptionPlan || 'free',
-        isBlocked: !!bUser.isBlocked,
+        businessName: String(bUser.businessName || ''),
+        subscriptionPlan: (bUser.subscriptionPlan as 'free' | 'premium') || 'free',
+        isBlocked: Boolean(bUser.isBlocked),
         image:
-          bUser.image ||
+          (bUser.image as string) ||
           'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=300&q=80',
       };
+
+      const sessionToken = (bSession?.token as string) || localStorage.getItem('pizzaarea_token') || null;
       setUser(syncedUser);
-      const sessionToken =
-        bSession?.token ||
-        localStorage.getItem('pizzaarea_token') ||
-        `session_${syncedUser.id}`;
       setToken(sessionToken);
 
       try {
-        localStorage.setItem('pizzaarea_token', sessionToken);
+        if (sessionToken) {
+          localStorage.setItem('pizzaarea_token', sessionToken);
+        }
         localStorage.setItem('pizzaarea_user', JSON.stringify(syncedUser));
       } catch {}
 
@@ -70,56 +88,45 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
 
       if (storedToken && storedUser) {
         try {
-          setUser(JSON.parse(storedUser));
-          setToken(storedToken);
-        } catch {}
+          const parsedUser = JSON.parse(storedUser) as User;
+          if (parsedUser.isBlocked) {
+            clearAuthStorage();
+          } else {
+            setUser(parsedUser);
+            setToken(storedToken);
+          }
+        } catch {
+          clearAuthStorage();
+        }
       } else {
         setUser(null);
         setToken(null);
       }
       setIsLoading(false);
     }
-  }, [session, sessionPending]);
+  }, [session, sessionPending, clearAuthStorage]);
 
   const login = async (email: string, password: string) => {
     setIsLoading(true);
     try {
-      try {
-        const res = await fetch(`${API_BASE}/auth/login`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email, password }),
-        });
+      const res = await fetch(`${API_BASE}/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password }),
+      });
 
-        const data = await res.json();
-        if (res.ok && data.success) {
-          setUser(data.user);
-          setToken(data.token);
-          localStorage.setItem('pizzaarea_token', data.token);
-          localStorage.setItem('pizzaarea_user', JSON.stringify(data.user));
-          return { success: true, message: data.message, role: data.user.role };
-        } else if (!res.ok && res.status !== 500 && res.status !== 502 && res.status !== 503) {
-          return { success: false, message: data.message || 'Login failed' };
-        }
-      } catch {}
-
-      const foundDemo = INITIAL_USERS.find(
-        (u) => u.email.toLowerCase() === email.toLowerCase()
-      );
-
-      if (foundDemo) {
-        if (foundDemo.isBlocked) {
-          return { success: false, message: 'Your account is blocked by an administrator.' };
-        }
-        const mockToken = `mock_jwt_${foundDemo.id}_${Date.now()}`;
-        setUser(foundDemo);
-        setToken(mockToken);
-        localStorage.setItem('pizzaarea_token', mockToken);
-        localStorage.setItem('pizzaarea_user', JSON.stringify(foundDemo));
-        return { success: true, message: 'Welcome back!', role: foundDemo.role };
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setUser(data.user);
+        setToken(data.token);
+        localStorage.setItem('pizzaarea_token', data.token);
+        localStorage.setItem('pizzaarea_user', JSON.stringify(data.user));
+        return { success: true, message: data.message, role: data.user.role };
       }
 
-      return { success: false, message: 'Invalid email or password.' };
+      return { success: false, message: data.message || 'Invalid email or password.' };
+    } catch {
+      return { success: false, message: 'Unable to reach authentication server.' };
     } finally {
       setIsLoading(false);
     }
@@ -135,45 +142,24 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   }) => {
     setIsLoading(true);
     try {
-      try {
-        const res = await fetch(`${API_BASE}/auth/register`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(data),
-        });
+      const res = await fetch(`${API_BASE}/auth/register`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(data),
+      });
 
-        const result = await res.json();
-        if (res.ok && result.success) {
-          setUser(result.user);
-          setToken(result.token);
-          localStorage.setItem('pizzaarea_token', result.token);
-          localStorage.setItem('pizzaarea_user', JSON.stringify(result.user));
-          return { success: true, message: result.message, role: result.user.role };
-        } else if (!res.ok && res.status !== 500 && res.status !== 502) {
-          return { success: false, message: result.message || 'Registration failed' };
-        }
-      } catch {}
+      const result = await res.json();
+      if (res.ok && result.success) {
+        setUser(result.user);
+        setToken(result.token);
+        localStorage.setItem('pizzaarea_token', result.token);
+        localStorage.setItem('pizzaarea_user', JSON.stringify(result.user));
+        return { success: true, message: result.message, role: result.user.role };
+      }
 
-      const newUser: User = {
-        id: `user_${Date.now()}`,
-        name: data.name,
-        email: data.email.toLowerCase(),
-        role: data.role,
-        businessName: data.role === 'vendor' ? (data.businessName || `${data.name}'s Pizzeria`) : '',
-        subscriptionPlan: 'free',
-        isBlocked: false,
-        image:
-          data.image ||
-          'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=300&q=80',
-      };
-
-      const mockToken = `mock_jwt_${newUser.id}_${Date.now()}`;
-      setUser(newUser);
-      setToken(mockToken);
-      localStorage.setItem('pizzaarea_token', mockToken);
-      localStorage.setItem('pizzaarea_user', JSON.stringify(newUser));
-
-      return { success: true, message: 'Registration successful!', role: newUser.role };
+      return { success: false, message: result.message || 'Registration failed' };
+    } catch {
+      return { success: false, message: 'Unable to reach authentication server.' };
     } finally {
       setIsLoading(false);
     }
@@ -182,48 +168,13 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const loginWithGoogle = async (role: Role = 'customer') => {
     setIsLoading(true);
     try {
-      const assignedRole: Role = role === 'vendor' ? 'vendor' : 'customer';
-      const googlePayload = {
-        name: 'Google Pizza Explorer',
-        email: `google_${Date.now()}@example.com`,
-        role: assignedRole,
-        image: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=300&q=80',
-      };
-
-      try {
-        const res = await fetch(`${API_BASE}/auth/google`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(googlePayload),
-        });
-        const data = await res.json();
-        if (res.ok && data.success) {
-          setUser(data.user);
-          setToken(data.token);
-          localStorage.setItem('pizzaarea_token', data.token);
-          localStorage.setItem('pizzaarea_user', JSON.stringify(data.user));
-          return { success: true, message: 'Google Sign In successful!', role: data.user.role };
-        }
-      } catch {}
-
-      const newUser: User = {
-        id: `google_user_${Date.now()}`,
-        name: 'Google Pizza Explorer',
-        email: googlePayload.email,
-        role: googlePayload.role,
-        businessName: googlePayload.role === 'vendor' ? "Explorer's Craft Pizza" : '',
-        subscriptionPlan: 'free',
-        isBlocked: false,
-        image: googlePayload.image,
-      };
-
-      const mockToken = `mock_jwt_${newUser.id}_${Date.now()}`;
-      setUser(newUser);
-      setToken(mockToken);
-      localStorage.setItem('pizzaarea_token', mockToken);
-      localStorage.setItem('pizzaarea_user', JSON.stringify(newUser));
-
-      return { success: true, message: 'Google Sign In successful!', role: newUser.role };
+      await authClient.signIn.social({
+        provider: 'google',
+        callbackURL: role === 'vendor' ? '/dashboard/vendor' : '/dashboard/customer',
+      });
+      return { success: true, message: 'Redirecting to Google...', role };
+    } catch {
+      return { success: false, message: 'Google sign in failed.' };
     } finally {
       setIsLoading(false);
     }
@@ -233,50 +184,41 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     try {
       await authClient.signOut();
     } catch {}
-    setUser(null);
-    setToken(null);
-    localStorage.removeItem('pizzaarea_token');
-    localStorage.removeItem('pizzaarea_user');
-    localStorage.removeItem('pizzahub_token');
-    localStorage.removeItem('pizzahub_user');
+    clearAuthStorage();
   };
 
   const updateProfile = async (data: { name: string; image?: string; businessName?: string }) => {
-    if (!user) return { success: false, message: 'Not authenticated' };
+    if (!user || !token) return { success: false, message: 'Not authenticated' };
 
     try {
-      if (token && !token.startsWith('mock_')) {
-        const res = await fetch(`${API_BASE}/profile`, {
-          method: 'PUT',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${token}`,
-          },
-          body: JSON.stringify(data),
-        });
-        const resData = await res.json();
-        if (res.ok && resData.success) {
-          setUser(resData.user);
-          localStorage.setItem('pizzaarea_user', JSON.stringify(resData.user));
-          return { success: true, message: 'Profile updated successfully!' };
-        }
+      const res = await fetch(`${API_BASE}/profile`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(data),
+      });
+      const resData = await res.json();
+      if (res.ok && resData.success) {
+        try {
+          await authClient.updateUser({
+            name: data.name,
+            ...(data.image ? { image: data.image } : {}),
+            ...(data.businessName !== undefined ? { businessName: data.businessName } : {}),
+          } as Record<string, unknown>);
+        } catch {}
+        setUser(resData.user);
+        localStorage.setItem('pizzaarea_user', JSON.stringify(resData.user));
+        return { success: true, message: resData.message || 'Profile updated successfully!' };
       }
-
-      const updatedUser: User = {
-        ...user,
-        name: data.name,
-        image: data.image || user.image,
-        businessName: data.businessName !== undefined ? data.businessName : user.businessName,
-      };
-      setUser(updatedUser);
-      localStorage.setItem('pizzaarea_user', JSON.stringify(updatedUser));
-      return { success: true, message: 'Profile updated successfully!' };
+      return { success: false, message: resData.message || 'Failed to update profile' };
     } catch {
-      return { success: false, message: 'Failed to update profile' };
+      return { success: false, message: 'Cannot connect to backend server (http://localhost:5000). Make sure pizzaarea-server is running.' };
     }
   };
 
-  const refreshUser = async () => {
+  const refreshUser = useCallback(async () => {
     if (!token) return;
     try {
       const res = await fetch(`${API_BASE}/auth/me`, {
@@ -288,16 +230,18 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
           setUser(data.user);
           localStorage.setItem('pizzaarea_user', JSON.stringify(data.user));
         }
+      } else if (res.status === 401 || res.status === 403) {
+        clearAuthStorage();
       }
     } catch {}
-  };
+  }, [token, clearAuthStorage]);
 
   return (
     <AuthContext.Provider
       value={{
         user,
         token,
-        isLoading,
+        isLoading: isLoading || sessionPending,
         login,
         register,
         loginWithGoogle,

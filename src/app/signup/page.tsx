@@ -4,6 +4,7 @@ import React, { useState, Suspense } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { authClient } from "@/lib/auth-client";
+import { usePizza } from "@/context/PizzaContext";
 import { Pizza, Lock, Mail, User, Store, Image as ImageIcon, ArrowRight } from "lucide-react";
 import Swal from "sweetalert2";
 
@@ -12,6 +13,7 @@ export type Role = "vendor" | "customer";
 function RegisterContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const { uploadToImgBB } = usePizza();
   const queryRole = searchParams.get("role");
   const initialRole: Role = queryRole === "vendor" ? "vendor" : "customer";
 
@@ -44,13 +46,33 @@ function RegisterContent() {
     setIsSubmitting(true);
 
     try {
+      let uploadedImageUrl: string | undefined;
+      if (imageFile) {
+        try {
+          uploadedImageUrl = await uploadToImgBB(imageFile);
+        } catch (uploadErr: unknown) {
+          setIsSubmitting(false);
+          Swal.fire({
+            icon: "error",
+            title: "Image Upload Failed",
+            text:
+              uploadErr instanceof Error
+                ? uploadErr.message
+                : "Could not upload profile image. Please try again or skip it.",
+            confirmButtonColor: "#16A34A",
+          });
+          return;
+        }
+      }
+
       const { error } = await authClient.signUp.email({
         name,
         email,
         password,
         role,
         businessName: role === "vendor" ? businessName : "",
-        callbackURL: role === "vendor" ? "/dashboard/vendor" : "/dashboard/customer",
+        ...(uploadedImageUrl ? { image: uploadedImageUrl } : {}),
+        callbackURL: "/signin",
       } as any);
 
       setIsSubmitting(false);
@@ -65,19 +87,25 @@ function RegisterContent() {
         return;
       }
 
+      try {
+        const saved = JSON.parse(localStorage.getItem("pizzaarea_quick_creds") || "{}");
+        saved[role] = { email, password };
+        localStorage.setItem("pizzaarea_quick_creds", JSON.stringify(saved));
+      } catch {}
+
+      try {
+        await authClient.signOut();
+      } catch {}
+
       Swal.fire({
         icon: "success",
-        title: "Welcome to PizzaHub!",
-        text: "Account registered successfully.",
+        title: "Account Created!",
+        text: "Registration successful. Please sign in to continue.",
         timer: 1500,
         showConfirmButton: false,
       });
 
-      if (role === "vendor") {
-        router.push("/dashboard/vendor");
-      } else {
-        router.push("/dashboard/customer");
-      }
+      router.push("/signin");
       router.refresh();
     } catch (err: any) {
       setIsSubmitting(false);
@@ -91,9 +119,13 @@ function RegisterContent() {
   };
 
   const handleGoogleSignup = async () => {
+    document.cookie = `signup_role=${role}; path=/; max-age=300; SameSite=Lax`;
+    try {
+      sessionStorage.setItem("google_intended_role", role);
+    } catch {}
     await authClient.signIn.social({
       provider: "google",
-      callbackURL: "/",
+      callbackURL: "/dashboard",
     });
   };
 
@@ -113,7 +145,7 @@ function RegisterContent() {
           </p>
         </div>
 
-        {/* Role Toggle */}
+        
         <div className="grid grid-cols-2 gap-1.5 p-1.5 bg-emerald-50/80 rounded-2xl border border-emerald-200/80 mb-6">
           <button
             type="button"

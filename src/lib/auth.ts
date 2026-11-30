@@ -13,6 +13,7 @@ export const auth = betterAuth({
   }),
 
   user: {
+    modelName: "users",
     additionalFields: {
       role: {
         type: "string",
@@ -35,6 +36,35 @@ export const auth = betterAuth({
         type: "string",
         required: false,
         defaultValue: "free",
+      },
+      subscriptionExpiresAt: {
+        type: "date",
+        required: false,
+      },
+    },
+  },
+
+  databaseHooks: {
+    user: {
+      create: {
+        before: async (user, ctx) => {
+          const cookieHeader = ctx?.headers?.get("cookie") || "";
+          const roleMatch = cookieHeader.match(/(?:^|;\s*)signup_role=(vendor|customer)(?:;|$)/);
+          const requestedRole = user.role === "vendor" ? "vendor" : roleMatch?.[1] || "customer";
+          const safeRole = requestedRole === "vendor" ? "vendor" : "customer";
+          return {
+            data: {
+              ...user,
+              role: safeRole,
+              businessName:
+                safeRole === "vendor"
+                  ? user.businessName || `${user.name || "Partner"}'s Pizzeria`
+                  : "",
+              isBlocked: false,
+              subscriptionPlan: "free",
+            },
+          };
+        },
       },
     },
   },

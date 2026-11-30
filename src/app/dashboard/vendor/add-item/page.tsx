@@ -67,18 +67,30 @@ export default function AddMenuItemPage() {
       return;
     }
 
+    if (!imageFile) {
+      Swal.fire({
+        icon: 'warning',
+        title: 'Image Required',
+        text: 'Please upload a pizza image file before submitting.',
+        confirmButtonColor: '#16A34A',
+      });
+      return;
+    }
+
     setIsSubmitting(true);
 
-    let finalImageUrl =
-      previewUrl ||
-      'https://images.unsplash.com/photo-1513104890138-7c749659a591?auto=format&fit=crop&w=800&q=80';
-
-    if (imageFile) {
-      try {
-        finalImageUrl = await uploadToImgBB(imageFile);
-      } catch (err) {
-        console.error('ImgBB upload error:', err);
-      }
+    let finalImageUrl = '';
+    try {
+      finalImageUrl = await uploadToImgBB(imageFile);
+    } catch (err: unknown) {
+      setIsSubmitting(false);
+      Swal.fire({
+        icon: 'error',
+        title: 'Image Upload Failed',
+        text: err instanceof Error ? err.message : 'Failed to upload image to ImgBB. Please try again.',
+        confirmButtonColor: '#16A34A',
+      });
+      return;
     }
 
     const res = await createMenuItem({
