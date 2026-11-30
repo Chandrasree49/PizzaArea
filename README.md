@@ -13,6 +13,7 @@ Node.js & Express.js
 MongoDB & MongoDB Atlas
 SweetAlert2 & React Hot Toast
 Lucide React Icons
+stripe
 Stripe
 4. 5 Key Features of PizzaArea
 . Role-Based Authentication & Server-Side Security
