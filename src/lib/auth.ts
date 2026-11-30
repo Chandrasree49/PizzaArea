@@ -4,7 +4,9 @@ import { MongoClient } from "mongodb";
 import { mongodbAdapter } from "@better-auth/mongo-adapter";
 import { jwt } from "better-auth/plugins";
 
-const client = new MongoClient(process.env.DB_URI as string);
+const mongoUri = (process.env.DB_URI || process.env.MONGODB_URI || "").trim();
+const client = new MongoClient(mongoUri);
+client.connect().catch(() => {});
 const db = client.db("pizza-area");
 
 const resolvedBaseURL =
@@ -24,9 +26,7 @@ export const auth = betterAuth({
       ? [`https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`]
       : []),
   ],
-  database: mongodbAdapter(db, {
-    client,
-  }),
+  database: mongodbAdapter(db),
 
   user: {
     modelName: "users",
@@ -87,6 +87,7 @@ export const auth = betterAuth({
 
   emailAndPassword: {
     enabled: true,
+    minPasswordLength: 6,
   },
 
   account: {
